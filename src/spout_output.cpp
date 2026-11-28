@@ -10,21 +10,53 @@ template <class T> static void SafeRelease(T*& p) {
 
 bool SpoutOutput::Init(std::wstring* error) {
     Shutdown();
+    lastError_.clear();
 
-    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
-    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
-                                   nullptr, 0, D3D11_SDK_VERSION, &dev_, &level, &ctx_);
-    if (FAILED(hr)) {
-        if (error) *error = L"DirectX 11 hardware device unavailable (Spout disabled).";
+    auto fail = [&](const std::wstring& msg) {
         Shutdown();
+        lastError_ = WideToUtf8(msg); // set after Shutdown so it survives
+        if (error) *error = msg;
         return false;
+    };
+
+    // The exe imports SpoutDX.dll, so a package built without the DLLs beside
+    // the executable never gets this far. A stale or wrong-architecture copy
+    // does, and the loader error is the only clue worth showing - report which
+    // file is wrong instead of a generic "Spout unavailable".
+    if (HMODULE probe = LoadLibraryW(L"SpoutDX.dll")) {
+        FreeLibrary(probe);
+    } else {
+        const DWORD code = GetLastError();
+        wchar_t msg[512];
+        swprintf_s(msg, 512,
+                   L"SpoutDX.dll failed to load (error %lu). Copy the DLLs from "
+                   L"third_party\\spout\\bin next to %s.",
+                   (unsigned long)code, ExeDir().c_str());
+        return fail(msg);
+    }
+
+    // Some machines have no working hardware D3D11 driver; WARP still shares
+    // textures with Spout, so a software device is better than no sender.
+    const D3D_DRIVER_TYPE drivers[] = { D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP };
+    HRESULT hr = E_FAIL;
+    for (D3D_DRIVER_TYPE driver : drivers) {
+        D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+        hr = D3D11CreateDevice(nullptr, driver, nullptr, 0, nullptr, 0,
+                               D3D11_SDK_VERSION, &dev_, &level, &ctx_);
+        if (SUCCEEDED(hr)) break;
+        SafeRelease(dev_);
+        SafeRelease(ctx_);
+    }
+    if (FAILED(hr)) {
+        wchar_t msg[256];
+        swprintf_s(msg, 256, L"DirectX 11 device unavailable (0x%08lX).",
+                   (unsigned long)hr);
+        return fail(msg);
     }
 
     sender_ = new (std::nothrow) spoutDX();
     if (!sender_ || !sender_->OpenDirectX11(dev_)) {
-        if (error) *error = L"Spout DX11 sender could not be initialized.";
-        Shutdown();
-        return false;
+        return fail(L"Spout DX11 sender could not be initialized.");
     }
 
     ready_ = true;

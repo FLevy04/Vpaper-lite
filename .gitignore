@@ -1,0 +1,13 @@
+# Build output (created by build.bat)
+bin/
+obj/
+
+# Local diagnostics and crash dumps
+_diag/
+*.dmp
+
+# Code-signing material must never be committed
+signing/
+*.pfx
+*.cer
+

@@ -109,6 +109,49 @@ The app renders only when pixels actually change. While the avatar is idle it
 skips compositing, the Spout texture upload, the layered-window update and the
 preview repaint, so an idle instance uses effectively no CPU or GPU. Control
 values are read only when a field changes, not on every timer tick.
+## Windows security prompts
+
+Windows may warn that the app is "from an unknown publisher". That label comes
+from Authenticode signing, not from the code: a freshly built unsigned exe has
+no publisher identity at all.
+
+What the build already does:
+
+* embeds a version resource, so Explorer properties, Task Manager and security
+  dialogs show a product name, description and copyright instead of a bare file
+  name;
+* embeds the application manifest (`src/app.manifest`), which declares
+  `asInvoker` explicitly. Unsigned executables shipped without an embedded
+  manifest are subject to Windows' installer-detection heuristics, which can
+  raise an "unknown publisher" elevation prompt for no reason.
+
+What it cannot do without a certificate:
+
+* remove the "unknown publisher" label, or satisfy SmartScreen. Only an
+  Authenticode signature does that.
+
+Options, cheapest first:
+
+1. **Stay unsigned.** Local builds run fine; only the prompt is noisy.
+2. **Self-signed certificate for your own machine.**
+   `powershell -ExecutionPolicy Bypass -File tools\make-signing-cert.ps1 -Password (Read-Host -AsSecureString) -Trust`
+   then `set VPAPER_SIGN_SHA1=<thumbprint>` and run `build.bat`.
+   This makes Explorer, properties and elevation prompts show the publisher
+   name on this PC. It does **not** override SmartScreen: SmartScreen decides
+   from certificate reputation, and a self-signed chain has none, so its
+   "unrecognized app" block can still appear. Other machines keep seeing
+   "unknown publisher" regardless.
+3. **Buy an OV or EV code-signing certificate.** EV is trusted by SmartScreen
+   immediately; OV earns reputation over downloads. Then set
+   `VPAPER_SIGN_SHA1` (thumbprint) or `VPAPER_SIGN_SUBJECT` (subject name) and
+   run `build.bat`, or sign by hand:
+   `signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com bin\VpaperLite.exe`
+
+If Windows blocks a downloaded copy with "Windows protected your PC", the file
+carries a Mark-of-the-Web. Either unblock it once with
+`Unblock-File -Path bin\VpaperLite.exe`, or build from source locally - the mark
+belongs to the downloaded file, not to the app.
+
 ## License
 
 The Vpaper Lite source code is released under the [MIT License](LICENSE).

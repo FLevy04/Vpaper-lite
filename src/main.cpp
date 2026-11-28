@@ -47,6 +47,10 @@ struct App {
     HFONT uiFont = nullptr;
     int appliedFps = 0;
     UINT_PTR timer = 0;
+    // Last text pushed into the status box, so identical refreshes are skipped.
+    std::wstring statusText;
+    // A failed Spout init is retried on this schedule, not once per frame.
+    uint64_t nextSpoutRetry = 0;
 
     HDC overlayDC = nullptr;
     HGDIOBJ overlayOldBitmap = nullptr;
@@ -353,12 +357,12 @@ void UpdateStatus() {
     // word-wrap overlong lines into the hint labels below it.
     wchar_t spoutText[64] = L"off";
     if (g.cfg.spoutEnabled) {
-        if (!g.spout.Ready()) {
+        const std::wstring err = Utf8ToWide(g.spout.LastError());
+        if (!err.empty()) {
+            std::wstring shortErr = err.size() > 20 ? err.substr(0, 19) + L"." : err;
+            swprintf_s(spoutText, 64, L"err: %s", shortErr.c_str());
+        } else if (!g.spout.Ready()) {
             wcscpy_s(spoutText, L"unavailable");
-        } else if (!g.spout.LastError().empty()) {
-            std::wstring err = Utf8ToWide(g.spout.LastError());
-            if (err.size() > 22) err = err.substr(0, 21) + L".";
-            swprintf_s(spoutText, 64, L"err: %s", err.c_str());
         } else {
             std::wstring name = Utf8ToWide(g.spout.Name());
             if (name.size() > 14) name = name.substr(0, 13) + L".";
@@ -388,6 +392,8 @@ void UpdateStatus() {
         g.avatar.EyeClosed() ? L"closed" : L"open",
         mouth, eyes, g.avatar.SmoothedLevel() * 100.0f,
         spoutText, g.avatar.Width(), g.avatar.Height(), micLine);
+    if (g.statusText == buf) return; // nothing changed: no repaint, no flicker
+    g.statusText = buf;
     SetDlgItemTextW(g.hwnd, ID_STATUS, buf);
 }
 
@@ -418,6 +424,7 @@ void ReloadAssets() {
     g.audio.Start(g.cfg.micDevice, g.cfg.audioBufferMs, nullptr);
 
     if (g.cfg.spoutEnabled && !g.spout.Ready()) {
+        g.nextSpoutRetry = 0;
         g.spout.Init(nullptr);
     } else if (!g.cfg.spoutEnabled) {
         g.spout.Shutdown();
@@ -444,9 +451,18 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         PopulateControls();
         return 0;
 
-    case WM_CTLCOLORSTATIC:
-        SetBkMode((HDC)wParam, TRANSPARENT);
-        return (LRESULT)GetStockObject(NULL_BRUSH);
+    case WM_CTLCOLORSTATIC: {
+        // Every static control must paint its own background. Drawing the text
+        // only (TRANSPARENT + NULL_BRUSH) leaves the previous glyphs on screen:
+        // the status box is rewritten ~7 times a second with changing numbers,
+        // so each update stacks on top of the last and the "State:" line turns
+        // into an unreadable pile. Returning a brush makes the control erase
+        // its rectangle before drawing the new text.
+        HDC dc = (HDC)wParam;
+        SetBkMode(dc, OPAQUE);
+        SetBkColor(dc, GetSysColor(COLOR_WINDOW));
+        return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
+    }
 
     case WM_PAINT: {
         PAINTSTRUCT ps;
@@ -492,9 +508,12 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             if (serial != g.lastFrameSerial) {
                 g.lastFrameSerial = serial;
                 if (g.cfg.spoutEnabled) {
-                    if (!g.spout.Ready()) {
+                    // A failed start (no GPU, stale DLLs, ...) is retried on a
+                    // timer instead of once per changed frame, so the status
+                    // box keeps the reason visible without hammering D3D11.
+                    if (!g.spout.Ready() && now >= g.nextSpoutRetry) {
                         std::wstring err;
-                        g.spout.Init(&err);
+                        if (!g.spout.Init(&err)) g.nextSpoutRetry = now + 2000;
                     }
                     if (g.spout.Ready())
                         g.spout.Send(g.avatar.Rgba().data(), g.avatar.Width(),
@@ -546,6 +565,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 if (!g.cfg.spoutEnabled) {
                     g.spout.Shutdown();
                 } else {
+                    g.nextSpoutRetry = 0; // user asked again: retry right away
                     g.spout.Init(nullptr);
                     g.lastFrameSerial = 0; // push one frame even if idle
                 }
