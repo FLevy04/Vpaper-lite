@@ -108,10 +108,7 @@ for defaults and comments. Notable keys:
 The app renders only when pixels actually change. While the avatar is idle it
 skips compositing, the Spout texture upload, the layered-window update and the
 preview repaint, so an idle instance uses effectively no CPU or GPU. Control
-values are read only when a field changes, not on every timer tick. The status
-box uses a fixed-width font and non-wrapping labels so its three lines never
-overlap the hints below.
-
+values are read only when a field changes, not on every timer tick.
 ## License
 
 The Vpaper Lite source code is released under the [MIT License](LICENSE).
