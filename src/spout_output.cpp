@@ -104,6 +104,26 @@ bool SpoutOutput::EnsureTextures(int w, int h) {
     return true;
 }
 
+bool SpoutOutput::ReopenSender() {
+    // Release the old sender first so its (possibly lost) registration is torn
+    // down and the name can be re-registered cleanly. The D3D11 device and the
+    // shared/staging textures stay intact; only the sender object is rebuilt.
+    if (sender_) {
+        sender_->ReleaseSender();
+        delete sender_;
+        sender_ = nullptr;
+    }
+    sender_ = new (std::nothrow) spoutDX();
+    if (!sender_ || !sender_->OpenDirectX11(dev_)) {
+        if (sender_) { delete sender_; sender_ = nullptr; }
+        lastError_ = "Spout DX11 sender could not be re-initialized.";
+        return false;
+    }
+    // Force SetSenderName to run again on the next Send.
+    lastName_.clear();
+    return true;
+}
+
 bool SpoutOutput::Send(const uint32_t* rgba, int w, int h, const std::string& name) {
     if (!ready_ || !dev_ || !ctx_ || !sender_ || !rgba || w <= 0 || h <= 0) return false;
     if (!EnsureTextures(w, h)) return false;
@@ -144,6 +164,26 @@ bool SpoutOutput::Send(const uint32_t* rgba, int w, int h, const std::string& na
         lastError_ = "Spout rejected the texture";
         return false;
     }
+
+    // Self-heal against Spout's cold-start quirk: when this app is the first
+    // Spout sender of a session, Spout can create the sender-name map in a state
+    // that drops the first registration - the sender sends fine but never
+    // appears for receivers. Detect it (our name is missing from the registry)
+    // and rebuild the sender once. On the retry the map already exists, so the
+    // registration lands and OBS sees the sender.
+    if (!recovered_ && sender_->GetSenderIndex(name.c_str()) < 0) {
+        if (ReopenSender()) {
+            sender_->SetSenderName(name.c_str());
+            lastName_ = name;
+            if (!sender_->SendTexture(shared_)) {
+                lastError_ = "Spout rejected the texture after recovery";
+                recovered_ = true; // only one attempt per session
+                return false;
+            }
+        }
+        recovered_ = true; // one attempt regardless of outcome
+    }
+
     lastError_.clear();
     return true;
 }
@@ -161,6 +201,7 @@ void SpoutOutput::Shutdown() {
     texW_ = texH_ = 0;
     lastName_.clear();
     ready_ = false;
+    recovered_ = false;
 }
 
 } // namespace vl

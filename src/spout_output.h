@@ -26,6 +26,7 @@ public:
 
 private:
     bool EnsureTextures(int w, int h);
+    bool ReopenSender();
 
     ID3D11Device* dev_ = nullptr;
     ID3D11DeviceContext* ctx_ = nullptr;
@@ -36,6 +37,9 @@ private:
     std::string lastName_;
     std::string lastError_;
     bool ready_ = false;
+    // Set once a cold-start sender registration has been recovered, so we only
+    // pay the re-create cost once per session instead of every frame.
+    bool recovered_ = false;
 };
 
 } // namespace vl
