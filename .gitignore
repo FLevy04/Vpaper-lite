@@ -1,13 +1,27 @@
-# Build output (created by build.bat)
-bin/
-obj/
+# Build directories
+build/
+build_mingw/
+out/
+_deps/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
 
-# Local diagnostics and crash dumps
-_diag/
-*.dmp
+# Visual Studio / IDE files
+.vs/
+*.vcxproj*
+*.sln
+*.user
+*.suo
 
-# Code-signing material must never be committed
-signing/
-*.pfx
-*.cer
+# Compiled binaries & debug symbols
+*.exe
+*.dll
+*.lib
+*.obj
+*.pdb
+*.ilk
+*.exp
 
+# User runtime configuration
+config.ini

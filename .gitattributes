@@ -1,8 +1,0 @@
-# Keep the vendored Spout SDK binaries byte-exact in every checkout.
-# Line-ending conversion or a text editor touching these files produces a
-# binary the loader rejects, which looks exactly like "Spout is not detected"
-# even though build.bat links and reports success.
-*.dll binary
-*.lib binary
-*.exe binary
-*.png binary

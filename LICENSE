@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Vpaper Lite contributors
+Copyright (c) 2026 V-PaperLite Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Note: the vendored Spout SDK under `third_party/spout/` is not covered by this
-license. It is redistributed under its own BSD-style license; see the copyright
-header in `third_party/spout/include/SpoutDX/SpoutDX.h`.
